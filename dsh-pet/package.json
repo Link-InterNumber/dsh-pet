@@ -31,7 +31,7 @@
     "dsh.bundle.patch —— 声明本包是 bundle，patch 文件是 cordis.patch.yml（安装后自动进层栈）",
     "dsh.client —— 声明浏览器半侧的注入依赖和平台（web）",
     "dsh.compatibility.dshReleases —— 对官方 DSH 完整版本逐项声明 compatible/incompatible/unknown；只写宽泛范围不算证据，商城最新三版至少需要一个 compatible。列表只保最新三版，新增一版就删最旧一版：DSH 自己只按 engines.dsh 与 peerDependencies 判定能不能装，这份列表不进安装闸门，无限叠加只会变成维护负担",
-    "files —— npm publish 只发这些目录/文件（assets/webm 播放资源（VP9-alpha，浏览器 Chrome/Edge/Firefox 与桌面模式共用）；Safari/HEVC 兼容由仓库流水线支持、fork 定制，不随包发布；assets/preview 的 GIF 仅 README 展示、不入包）",
+    "files —— npm publish 只发这些目录/文件（assets/webm 播放资源（VP9-alpha，浏览器 Chrome/Edge/Firefox 与桌面模式共用）；Safari/HEVC 兼容由仓库流水线支持、fork 定制，不随包发布。README 专用的预览图已删除，不再占用仓库体积）",
     "scripts.encode:webm —— 转码管线（step03 母版 → assets/webm 640×360 VP9-alpha）",
     "scripts.build —— 构建完整产物 + files 收敛（node scripts/prepare.js）。克隆后手动跑一次；npm publish / npm pack 由 prepack 自动调用",
     "scripts.prepack —— 发布前链：build（构建）→ typecheck/lint/format → prepack-check（素材健康检查）→ check:openapi。构建只挂这里：npm 11 会把 prepare 判为未批准的安装脚本，而 scripts/prepare.js 不随包发布（files 白名单只留 ensure-electron.mjs），用户一旦按提示批准就必然 ENOENT 失败",
@@ -97,7 +97,9 @@
     "format:check": "prettier --check .",
     "test:ui": "node --test scripts/tests/*.test.mjs",
     "test:scripts": "node --test scripts/tests/flight-broadcast.test.mjs scripts/tests/linux-activate.test.mjs scripts/tests/packaged-dpi-probe-entry.test.mjs scripts/tests/range.test.mjs scripts/tests/user-data.test.mjs scripts/tests/x11-pointer.test.mjs scripts/tests/x11-taskbar.test.mjs",
-    "check:runtime": "eslint --config eslint.runtime.config.js runtime"
+    "check:runtime": "eslint --config eslint.runtime.config.js runtime",
+    "install:pet-pack": "node scripts/install-pet-pack.mjs",
+    "check:pet-pack": "node scripts/check-pet-pack.mjs"
   },
   "license": "MIT",
   "engines": {

@@ -156,16 +156,25 @@ function createWindows({
     return buildDeskGeometry(screen.getAllDisplays(), screen.getPrimaryDisplay().id, process.platform);
   }
 
-  /** 桌面宠物列表（[{id,size,index}]）：宿主经 DSH_PET_PETS 透传；空数组表示明确不建窗。 */
+  /** 桌面宠物列表（[{id,size,aspect,index}]）：宿主经 DSH_PET_PETS 透传；空数组表示明确不建窗。 */
   function petsFromEnv() {
     try {
       const arr = JSON.parse(process.env.DSH_PET_PETS || '');
       if (Array.isArray(arr)) {
-        return arr.map((pet, index) => ({
-          id: String(pet?.id ?? `pet-${index}`),
-          size: Number(pet?.size) > 0 ? Number(pet.size) : 462,
-          index,
-        }));
+        return arr.map((pet, index) => {
+          const entry = {
+            id: String(pet?.id ?? `pet-${index}`),
+            size: Number(pet?.size) > 0 ? Number(pet.size) : 462,
+            index,
+          };
+          // pet pack 可能声明 1:1；缺省不写，让下游按 16:9 处理。
+          if (pet?.aspect !== undefined) entry.aspect = pet.aspect;
+          // 脚底线同理：各套素材脚底位置不同，缺省不写，下游按默认 330 处理。
+          if (pet?.feetY !== undefined) entry.feetY = pet.feetY;
+          // 脚底像素微调：负数上移。
+          if (pet?.feetOffset !== undefined) entry.feetOffset = pet.feetOffset;
+          return entry;
+        });
       }
     } catch {
       /* fallthrough */
@@ -174,9 +183,20 @@ function createWindows({
   }
 
   /** 窗口初始尺寸 = 宠物包围盒 + 四周外扩余量；渲染端首帧会按真实配置精确覆盖。 */
-  function petWindowSize(size) {
-    const height = (size * 9) / 16;
-    const bottomPad = (size * (9 / 16) * (360 - 330)) / 360;
+  function petWindowSize(size, aspect, feetY, feetOffset) {
+    // 宽高比可来自 pet pack（1:1）；配置写的是 "1:1"/"16:9"，也可能是数字。缺省 16:9。
+    const ASPECTS = { '16:9': 16 / 9, '1:1': 1 };
+    const ratio = typeof aspect === 'number' && aspect > 0
+      ? aspect
+      : (ASPECTS[aspect] || 16 / 9);
+    const height = size / ratio;
+    // 脚底线同理可来自 pet pack：不同素材的画布留白不同，用全局 330 会让脚垫与渲染端对不上。
+    const feet = Number(feetY);
+    const usableFeet = Number.isFinite(feet) && feet > 0 && feet <= 360 ? feet : 330;
+    // 脚底像素微调：负数上移 → 脚垫变小 → 窗口也要跟着变矮，否则 footprint 与渲染对不上。
+    const offset = Number(feetOffset);
+    const usableOffset = Number.isFinite(offset) ? offset : 0;
+    const bottomPad = (size / ratio) * ((360 - usableFeet) / 360) + usableOffset;
     const m = Math.round(size * 0.5);
     return { width: Math.round(size) + m * 2, height: Math.round(height + bottomPad) + m * 2 };
   }
@@ -318,7 +338,7 @@ function createWindows({
 
   /** 一只宠物一个窗口；返回窗口，泵与清理都在这里装好。 */
   function createPetWindow(pet, geo, scale) {
-    const win = new BrowserWindow(windowOptions(petWindowSize(pet.size * scale), geo.hull));
+    const win = new BrowserWindow(windowOptions(petWindowSize(pet.size * scale, pet.aspect, pet.feetY, pet.feetOffset), geo.hull));
     win.setAlwaysOnTop(true, topmostLevel(process.platform));
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     // 被遮挡的窗口默认暂停渲染，表现成「消失」；关掉后台节流让它持续渲染

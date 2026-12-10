@@ -8,6 +8,7 @@ import { createOwnAnimation, type OwnAnimation, type OwnAnimationDeps } from '..
 import { registerPose } from '../../pose.ts';
 import { registerProgress } from '../../progress.ts';
 import { boxToRatio, centerToBox, clampReachableBox, derivePetMetrics } from '../motion/geometry.ts';
+import { aspectOf, feetOffsetOf, feetYOf } from '../../../shared/constants.ts';
 import type { CardLive } from './live.ts';
 import type { CardStateApi } from './state.ts';
 import type { RuntimePet } from '../types.ts';
@@ -106,13 +107,17 @@ export function createCardAnimation(rt: CardAnimationRuntime) {
         card.actions.setCustomPos((prev) => {
           if (!prev) return prev;
           // 读 cfgRef 而不是闭包里的 card.state：本效果只注册一次，渲染期快照是初始尺寸。
-          const { size } = cfgRef.current;
-          const { halfW, halfH, bottomPad } = derivePetMetrics(size);
+          const cur = cfgRef.current;
+          const { size } = cur;
+          const petAspect = aspectOf(cur.aspect);
+          const petFeetY = feetYOf(cur.feetY);
+          const petFeetOffset = feetOffsetOf(cur.feetOffset);
+          const { halfW, halfH, bottomPad } = derivePetMetrics(size, petAspect, petFeetY, petFeetOffset);
           const viewport = { width: window.innerWidth, height: window.innerHeight };
           const half = { w: halfW, h: halfH };
           const box = centerToBox(prev, viewport, half);
           // 必须返回新对象：视口变了就得重渲染，返回同一引用 React 会跳过，位置不会重算。
-          return { ...boxToRatio(clampReachableBox(box, viewport, { size, bottomPad }), viewport, half) };
+          return { ...boxToRatio(clampReachableBox(box, viewport, { size, bottomPad, aspect: petAspect }), viewport, half) };
         });
       window.addEventListener('resize', onResize);
       // 把本页这只宠物的实时位置与朝向注册给只读服务 petApi7340（见 ../pose）；

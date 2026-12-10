@@ -200,7 +200,8 @@ export async function saveConfig(body: Record<string, unknown>, force: boolean):
   try {
     const response = await fetch(ROUTE_PATH + '/config' + (force === true ? '?force=1' : ''), {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      // charset 同上：体里有中文（名字、人设、动画名），缺了会被按 ASCII 解成问号。
+      headers: { 'content-type': 'application/json; charset=utf-8' },
       body: JSON.stringify(body),
     });
     // 接口统一 200 + 实体：失败看体里的 ok/reason，状态码只兜传输层故障。
@@ -256,7 +257,10 @@ export async function savePetLayer(entry: string, pets: readonly Pet[]): Promise
   try {
     const response = await fetch(ROUTE_PATH + '/pet-config', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      // ⚠ 必须带 charset=utf-8：entry 可以是中文（素材根 = 文件名前缀，`菲比` 就是合法的）。
+      // 只写 application/json 时宿主按 ASCII 解 body，中文 entry 会变成 `??`，
+      // 于是报 unknown-entry「没有这个种类：??」，看起来像「角色包配置非法/目录不可写」。
+      headers: { 'content-type': 'application/json; charset=utf-8' },
       body: JSON.stringify({ entry, pets }),
     });
     const payload = (await response.json().catch(() => null)) as {

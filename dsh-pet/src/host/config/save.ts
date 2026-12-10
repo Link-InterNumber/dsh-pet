@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { CORNER_SET, isValidPetId, PET_DISPLAY_SET } from './constants.ts';
 import { isValidSizePercent } from '../../shared/pet-size.ts';
+import { CANVAS_H, FEET_OFFSET_MAX, FEET_OFFSET_MIN, FEET_Y_MIN } from '../../shared/constants.ts';
 import type { ConfigPaths } from './constants.ts';
 import { fontValid, modelSelectionValid, physicsValid, topFieldValid } from './validate.ts';
 import type { MemoryConfig } from '../../shared/memory.ts';
@@ -43,6 +44,19 @@ export function saveUserConfig(
     // 缺省表示不用百分比——这里不回填默认值，否则清空会变成「显式写回一个百分比」。
     const sizePercent = pp.sizePercent;
     if (sizePercent !== undefined && sizePercent !== null && !isValidSizePercent(sizePercent)) return null;
+    // 脚底线（可选）：0..CANVAS_H 的画布 y。与读取侧同一份判定；
+    // 缺省表示跟随默认（内置素材的 330）——不回填，否则「没动过」会变成显式值。
+    const feetY = pp.feetY;
+    if (feetY !== undefined && feetY !== null) {
+      const fy = Number(feetY);
+      if (!Number.isFinite(fy) || fy < FEET_Y_MIN || fy > CANVAS_H) return null;
+    }
+    // 脚底像素微调（可选）：负数上移。缺省不写。
+    const feetOffset = pp.feetOffset;
+    if (feetOffset !== undefined && feetOffset !== null) {
+      const fo = Number(feetOffset);
+      if (!Number.isFinite(fo) || fo < FEET_OFFSET_MIN || fo > FEET_OFFSET_MAX) return null;
+    }
     // 显示名：可重复不校验唯一；缺失/留空/非字符串 → 按该宠物 id 处理（兼容旧配置）并告警
     let name = typeof pp.name === 'string' ? pp.name.trim() : '';
     if (!name) {
@@ -87,6 +101,8 @@ export function saveUserConfig(
     };
     if (persona) pet.whisperPrompt = persona;
     if (sizePercent !== undefined && sizePercent !== null) pet.sizePercent = sizePercent;
+    if (feetY !== undefined && feetY !== null) pet.feetY = Number(feetY);
+    if (feetOffset !== undefined && feetOffset !== null) pet.feetOffset = Number(feetOffset);
     out.push(pet);
   }
   const ne = o.notificationsEnabled;

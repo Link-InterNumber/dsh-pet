@@ -7,6 +7,7 @@
  */
 import { CORNER_SET, GLOBAL_DEFAULT_KEYS, isValidPetId, PET_DISPLAY_SET, warnOnce } from './constants.ts';
 import { isValidSizePercent, SIZE_PERCENT_DEFAULT, SIZE_PERCENT_MIN } from '../../shared/pet-size.ts';
+import { CANVAS_H, FEET_OFFSET_MAX, FEET_OFFSET_MIN, FEET_Y, FEET_Y_MIN } from '../../shared/constants.ts';
 import { topFieldValid } from './validate.ts';
 
 /**
@@ -57,8 +58,19 @@ export function mergeEntry(
     }
     out[key] = own;
   }
+  // pet pack 专用字段：内置默认配置里没有这些键，上面的循环就覆盖不到。
+  // 只在覆盖层显式写了才透传（文件宠物靠它声明素材宽高比等自身属性）。
+  for (const key of PET_PACK_ONLY_KEYS) {
+    if (key in out) continue;
+    const own = overlay?.[key];
+    if (own !== undefined) out[key] = own;
+  }
   return out;
 }
+
+/** 只可能出现在 pet pack 文件里、内置默认配置不含的条目级字段。
+ *  加新字段时只需登记在这里（或同时写进 assets/config.jsonc 的默认值）。 */
+const PET_PACK_ONLY_KEYS = ['aspect', 'feetY', 'feetOffset'] as const;
 
 /** pets 数组合并：文件没写/空 → 默认列表；逐实例合并（缺字段 → 内置默认 pets[0]，静默）。 */
 function mergePets(
@@ -82,6 +94,33 @@ function mergePets(
     return basePets;
   }
   return out;
+}
+
+/** 实例级 feetY：写了合法值才落键；缺省/越界都不落键，渲染侧按默认值处理。
+ *  和 sizePercent 同一套口径——不补默认值，避免「没动过」在保存时凭空长出显式字段。 */
+function petFeetYField(own: unknown, def: unknown, label: string, id: string): { feetY?: number } {
+  const value = own ?? def;
+  if (value === undefined || value === null) return {};
+  const n = Number(value);
+  if (Number.isFinite(n) && n >= FEET_Y_MIN && n <= CANVAS_H) return { feetY: n };
+  warnOnce(
+    `${label}:feetY:${id}`,
+    `宠物「${id}」的 feetY 非法（应为 ${FEET_Y_MIN}..${CANVAS_H} 的数字），已忽略（按默认 ${FEET_Y} 处理）`,
+  );
+  return {};
+}
+
+/** 实例级 feetOffset：像素微调，负数上移。写了合法值才落键；缺省/越界都不落键。 */
+function petFeetOffsetField(own: unknown, def: unknown, label: string, id: string): { feetOffset?: number } {
+  const value = own ?? def;
+  if (value === undefined || value === null) return {};
+  const n = Number(value);
+  if (Number.isFinite(n) && n >= FEET_OFFSET_MIN && n <= FEET_OFFSET_MAX) return { feetOffset: n };
+  warnOnce(
+    `${label}:feetOffset:${id}`,
+    `宠物「${id}」的 feetOffset 非法（应为 ${FEET_OFFSET_MIN}..${FEET_OFFSET_MAX} 的数字），已忽略（按 0 处理）`,
+  );
+  return {};
 }
 
 /** 宠物实例字段取数字；缺失 → 静默取默认（结构性常态）；显式写但非法 → 告警 + 默认 */
@@ -161,6 +200,8 @@ function mergePet(
     name,
     size: petNumber(p.size, base.size, 1, label, 'size', id),
     ...petSizePercentField(p.sizePercent, base.sizePercent, label, id),
+    ...petFeetYField(p.feetY, base.feetY, label, id),
+    ...petFeetOffsetField(p.feetOffset, base.feetOffset, label, id),
     balanceEnabled: petBool(p.balanceEnabled, base.balanceEnabled, label, 'balanceEnabled', id),
     whisperEnabled: petBool(p.whisperEnabled, base.whisperEnabled, label, 'whisperEnabled', id),
     workStatusEnabled: petBool(p.workStatusEnabled, base.workStatusEnabled, label, 'workStatusEnabled', id),

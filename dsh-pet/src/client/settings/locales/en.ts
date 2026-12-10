@@ -62,6 +62,9 @@ export const en: Record<Key, string> = {
   sizePercentLabel: 'Max screen width (%)',
   sizePercentHint:
     'How much of the screen width the pet may take: 100 = never wider than one screen (identical to px on wide windows); try 30–40 to make it clearly smaller on a phone without changing the desktop. Computed once on page load; refresh after resizing.',
+  feetOffsetLabel: 'Feet nudge (px)',
+  feetOffsetHint:
+    "Negative moves the pet up, positive moves it down; 0 = no change. Use it when pets standing together do not line up: if this pet's feet are lower than the others, enter a negative value. Step 5; applies in a second or two.",
   nameLabel: 'Name',
   nameHint:
     'Shown on hover and added to AI personas ("your name is X"). Duplicates allowed; empty falls back to the pet id.',

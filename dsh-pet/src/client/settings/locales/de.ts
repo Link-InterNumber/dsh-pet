@@ -62,6 +62,9 @@ export const de: Record<Key, string> = {
   sizePercentLabel: 'Max. Bildschirmbreite (%)',
   sizePercentHint:
     'Wie viel der Bildschirmbreite der Pet höchstens einnimmt: 100 = nie breiter als ein Bildschirm (bei breiten Fenstern identisch mit px); 30–40 macht ihn auf dem Handy deutlich kleiner, ohne den Desktop zu verändern. Wird beim Laden einmal berechnet; nach Größenänderung neu laden.',
+  feetOffsetLabel: 'Fuß-Feintuning (px)',
+  feetOffsetHint:
+    'Negativ verschiebt nach oben, positiv nach unten; 0 = keine Änderung. Wenn nebeneinander stehende Pets nicht auf einer Linie stehen: ist dieses tiefer, negativen Wert eintragen.',
   nameLabel: 'Name',
   nameHint:
     'Anzeigename: erscheint beim Hovern über dem Pet und fließt in die KI-Persona ein („Dein Name ist X"). Doppelt erlaubt; leer = es gilt die Pet-ID.',

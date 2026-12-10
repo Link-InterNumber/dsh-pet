@@ -59,7 +59,9 @@ export async function handleCharacterRoutes(deps: PetRouteDeps, input: RouteInpu
 function findCharacter(petDir: string, assetRoot: string): CharacterFile | undefined {
   const name = assetRoot + '-character';
   // 目录在外层、扩展名在内层：用户目录里的任意一份都先于包内，避免用户的 webp 被包内 png 顶掉。
-  for (const dir of [petDir, PACKAGE_ASSETS_DIR]) {
+  // 包内新增 assets/pet（随包分发的 pet pack），排在用户 pet/ 之后、assets 根之前。
+  const packedPetDir = join(PACKAGE_ASSETS_DIR, 'pet');
+  for (const dir of [petDir, packedPetDir, PACKAGE_ASSETS_DIR]) {
     for (const ext of CHARACTER_EXTS) {
       const hit = resolveExisting(dir, name + ext);
       if (hit !== undefined) return { file: hit, contentType: MIME[ext] ?? 'application/octet-stream' };

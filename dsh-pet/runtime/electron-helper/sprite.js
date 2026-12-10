@@ -45,10 +45,27 @@ class PetSprite {
     // 页面级缩放（主进程对窗口 setZoomFactor）统一放大整窗：pet.size 即 CSS 像素基准，
     // 不再手工乘 CONFIG.scale；跨进程交换由 constants.js 的 toScreen/toLocal 收口。
     this.size = pet.size;
-    this.height = (this.size * 9) / 16;
+    // 素材宽高比：主宠物 16:9，pet pack 可声明 1:1（白龙娘 720×720）。
+    // 配置里写的是 "1:1" / "16:9"，这里解析成数值；缺省/非法回落 16:9。
+    const ASPECTS = { '16:9': 16 / 9, '1:1': 1 };
+    const rawAspect = pet.aspect;
+    this.aspect = typeof rawAspect === 'number' && rawAspect > 0
+      ? rawAspect
+      : (ASPECTS[rawAspect] || 16 / 9);
+    this.height = this.size / this.aspect;
     this.halfW = this.size / 2;
     this.halfH = this.height / 2;
-    this.bottomPad = (this.size * (9 / 16) * (S.CANVAS_H - S.FEET_Y)) / S.CANVAS_H;
+    // 脚底线：各套素材的画布留白不同，用全局 FEET_Y 会让脚底对不齐（偏下的陷地、偏上的悬空）。
+    // 配置里写了 feetY 就用它，否则取默认（= 内置素材的 330）。
+    const rawFeetY = Number(pet.feetY);
+    this.feetY = Number.isFinite(rawFeetY) && rawFeetY > 0 && rawFeetY <= S.CANVAS_H
+      ? rawFeetY
+      : S.FEET_Y;
+    // 脚底像素微调：负数上移。叠加在脚垫上，不随 size 缩放。
+    const rawFeetOffset = Number(pet.feetOffset);
+    this.feetOffset = Number.isFinite(rawFeetOffset) ? rawFeetOffset : 0;
+    this.bottomPad =
+      (this.size / this.aspect) * ((S.CANVAS_H - this.feetY) / S.CANVAS_H) + this.feetOffset;
     // 窗口高 = 舞台高 + 脚底垫高（stage 被 translateY(bottomPad) 下移的余量，防底部被窗口裁剪）
     this.winH = this.height + this.bottomPad;
     // 可交互区域 = 身体命中区（像素，窗口坐标）。浏览器只有 .dsh-pet-hit 可交互，桌面严格对齐：
@@ -204,6 +221,9 @@ class PetSprite {
           this.pet.position.marginY -
           (this.pet.position.corner.startsWith('top-') ? this.size * CONFIG.topInsetRatio : 0),
         size: this.size,
+        // 本体（视频盒）真实高度：缺省时 anchorPixel 按 9/16 算，1:1 的素材会低上百像素。
+        // 不能传 this.winH——它含 bottomPad，会把脚垫微调的效果抵消掉。
+        bodyHeight: this.height,
         W,
         H,
         area: PRIMARY_AREA || undefined,

@@ -26,7 +26,16 @@ interface DesktopDecision {
 /** 现读配置并算出判定；读不出来时抛出，由各取值函数决定降级方式。 */
 function readDecision(configPaths: ConfigPaths): DesktopDecision {
   const merged = readAllConfig(configPaths);
-  const pets = flattenPetList(merged);
+  // flattenPetList 只摊平 pets[]，不带条目级字段。桌面窗要用 aspect（pet pack 可声明 1:1），
+  // 所以这里按条目再补一遍：实例自己写了优先，否则用所属条目顶层的值。
+  const pets = flattenPetList(merged).map((pet) => {
+    if (pet.aspect !== undefined) return pet;
+    const entry = Object.values(merged).find(
+      (conf) => Array.isArray(conf?.pets) && (conf.pets as Record<string, unknown>[]).includes(pet),
+    );
+    const aspect = entry?.aspect;
+    return aspect === undefined ? pet : { ...pet, aspect };
+  });
   return { pets, desktopPets: pets.filter((pet) => isDesktopVisible(pet.display)) };
 }
 
@@ -37,7 +46,7 @@ function readDecision(configPaths: ConfigPaths): DesktopDecision {
  * @returns 取值函数与诊断日志入口。
  */
 export function createDesktopPets(deps: DesktopPetsInput) {
-  const { configPaths, effectivePetList, log } = deps;
+  const { configPaths, log } = deps;
 
   /** 现在有没有桌面宠物；读配置失败按「没有」处理——宁可不起 helper，也不起一个没有宠物的空进程。 */
   const getHasDesktopPet = (): boolean => {
@@ -57,12 +66,26 @@ export function createDesktopPets(deps: DesktopPetsInput) {
     }
   };
 
-  /** 参与桌面窗的宠物（给 helper 的启动参数）；读失败返回空列表。 */
-  const desktopPetList = (): Array<{ id: string; size: number }> => {
+  /** 参与桌面窗的宠物（给 helper 的启动参数）；读失败返回空列表。
+   *  aspect 必须一起传：helper 按它算窗口高与脚垫，缺了会让 pet pack（如 1:1 的龙娘）被压扁。
+   *  feetY 同理：各套素材脚底位置不同，缺了脚底会对不齐地面。
+   *  走 readDecision 而不是 effectivePetList——后者只摊平 pets[]，拿不到条目级字段。 */
+  const desktopPetList = (): Array<{ id: string; size: number; aspect?: string | number; feetY?: number; feetOffset?: number }> => {
     try {
-      return effectivePetList()
-        .filter((pet) => isDesktopVisible(pet.display))
-        .map((pet) => ({ id: String(pet.id), size: Number(pet.size) }));
+      return readDecision(configPaths)
+        .desktopPets.map((pet) => {
+          const aspect = pet.aspect as string | number | undefined;
+          const feetY = pet.feetY as number | undefined;
+          const feetOffset = pet.feetOffset as number | undefined;
+          const entry: { id: string; size: number; aspect?: string | number; feetY?: number; feetOffset?: number } = {
+            id: String(pet.id),
+            size: Number(pet.size),
+          };
+          if (aspect !== undefined) entry.aspect = aspect;
+          if (feetY !== undefined) entry.feetY = feetY;
+          if (feetOffset !== undefined) entry.feetOffset = feetOffset;
+          return entry;
+        });
     } catch {
       return [];
     }

@@ -39,6 +39,9 @@ export function draftPet(template: Pet, id: string): Pet {
     name: id,
     size: template.size,
     sizePercent: template.sizePercent ?? SIZE_PERCENT_DEFAULT,
+    // 脚底线跟随模板：新宠物通常沿用同一套素材的摆放口径，
+    // 不继承的话它会在并排时明显比别人高或低。
+    ...(template.feetY !== undefined ? { feetY: template.feetY } : {}),
     balanceEnabled: template.balanceEnabled,
     whisperEnabled: template.whisperEnabled,
     workStatusEnabled: template.workStatusEnabled,

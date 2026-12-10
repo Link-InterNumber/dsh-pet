@@ -36,13 +36,13 @@ interface PetFileEntry {
   path: string;
 }
 
-/** 扫描 pet/ 目录：<名>-config.(json|jsonc) → 条目（按文件名排序） */
-function scanPetFiles(petDir: string): PetFileEntry[] {
+/** 扫描单个目录：<名>-config.(json|jsonc) → 条目（按文件名排序） */
+function scanOnePetDir(petDir: string): PetFileEntry[] {
   let entries;
   try {
     entries = readdirSync(petDir, { withFileTypes: true });
   } catch {
-    return []; // pet/ 目录不存在 = 无文件宠物
+    return []; // 目录不存在 = 此处无文件宠物
   }
   return entries
     .filter((e) => e.isFile())
@@ -50,6 +50,25 @@ function scanPetFiles(petDir: string): PetFileEntry[] {
     .filter((name) => /^.+?-config\.(json|jsonc)$/.test(name))
     .sort()
     .map((name) => ({ prefix: name.replace(/-config\.(json|jsonc)$/, ''), path: join(petDir, name) }));
+}
+
+/**
+ * 扫描 pet/ 目录：<名>-config.(json|jsonc) → 条目。
+ *
+ * 两层来源，**用户目录优先**：同一前缀两边都有时只认用户那份（用户改动永远盖过随包素材）。
+ * 包内目录（packedPetDir）让仓库自带的 pet pack 开箱可用，也让 clone 后可复现。
+ *
+ * @param paths - 配置路径集。
+ * @returns 条目列表，按前缀排序、去重（用户层胜出）。
+ */
+function scanPetFiles(paths: ConfigPaths): PetFileEntry[] {
+  const user = scanOnePetDir(paths.petDir);
+  const packed = paths.packedPetDir ? scanOnePetDir(paths.packedPetDir) : [];
+  if (packed.length === 0) return user;
+  if (user.length === 0) return packed;
+  const seen = new Set(user.map((f) => f.prefix));
+  const merged = user.concat(packed.filter((f) => !seen.has(f.prefix)));
+  return merged.sort((a, b) => (a.prefix < b.prefix ? -1 : a.prefix > b.prefix ? 1 : 0));
 }
 
 /**
@@ -62,7 +81,7 @@ export function readPetConfigEntry(
   paths: ConfigPaths,
   entry: string,
 ): { path: string; raw: Record<string, unknown> | undefined } | undefined {
-  const hit = scanPetFiles(paths.petDir).find((f) => f.prefix === entry);
+  const hit = scanPetFiles(paths).find((f) => f.prefix === entry);
   return hit ? { path: hit.path, raw: readJsonc(hit.path) } : undefined;
 }
 
@@ -88,7 +107,7 @@ export function readAllConfig(paths: ConfigPaths): Record<string, Record<string,
   // 文件宠物条目：pet/<名>-config.json，一个文件一个条目（key = 文件名前缀 = 素材根）。
   // 基座 = 内置默认，但白名单字段（用户级成本/偏好/环境）取用户层——「全局默认 + 种类可覆盖」。
   const filePetBase = packBase(base, mainOverlay);
-  for (const file of scanPetFiles(paths.petDir)) {
+  for (const file of scanPetFiles(paths)) {
     const parsed = readJsonc(file.path);
     if (!parsed) {
       warnOnce('file:' + file.path, '文件宠物配置解析失败，已跳过：' + file.path);

@@ -48,6 +48,15 @@ export function flattenConfigPets(merged: Record<string, Record<string, unknown>
         chatImageEnabled: conf.chatImageEnabled as boolean | undefined,
         chatAnimationEnabled: conf.chatAnimationEnabled as boolean | undefined,
         chatImageLimit: conf.chatImageLimit as number | undefined,
+        // 素材宽高比：条目级（该种类所有实例共用同一批素材）。实例自己写了也生效（...p 已展开，
+        // 后写的覆盖先写的），但常规用法是写在种类文件顶层。缺省 16:9。
+        aspect: (p as { aspect?: string | number }).aspect ?? (conf.aspect as string | number | undefined),
+        // 脚底线：同样是条目级（一套素材的脚底位置固定），实例写了也能覆盖。
+        // 缺省不写，渲染侧按 DEFAULT_FEET_Y 处理。
+        feetY: (p as { feetY?: number }).feetY ?? (conf.feetY as number | undefined),
+        // 脚底像素微调：同为条目级，实例可覆盖。缺省 0（不偏移）。
+        feetOffset:
+          (p as { feetOffset?: number }).feetOffset ?? (conf.feetOffset as number | undefined),
         assetRoot: entry,
         extra: entry !== 'main',
       });

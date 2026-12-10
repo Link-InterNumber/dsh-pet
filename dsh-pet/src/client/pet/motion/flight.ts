@@ -23,6 +23,8 @@ export interface FlightMetrics {
   sideAllow: number;
   /** 舞台脚底垫高：互撞用的身体框按它上移。 */
   bottomPad: number;
+  /** 素材宽高比（宽/高）。缺省 16:9；pet pack 可声明 1:1，夹取与碰撞都按它算高度。 */
+  aspect?: number;
 }
 
 /** 本帧撞击：撞的是哪条边（或宠物）与撞前速度。 */

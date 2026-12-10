@@ -126,17 +126,31 @@ export async function handleAssetsRoutes(deps: PetRouteDeps, input: RouteInput):
     return { kind: 'text', status: 400, body: 'dsh-pet: unsupported animation format (expected .webm or .mov)' };
   }
 
-  // 素材归属：存在 `pet/<素材根>-animation/` 只查自己目录（唯一例外：mov 缺失时退回同名 webm），
-  // 否则走主素材链。extraAnimDir 必须先过 resolveAsset：petId 是解码后的 URL 段，Windows 上 %5C
+  // 素材归属：存在 `pet/<素材根>-animation/` 的宠物只查自己的目录（唯一例外：mov 缺失时退回同名 webm），
+  // 否则走主素材链。查找次序与配置一致：**用户目录 → 包内 assets/pet**，
+  // 于是随包分发的 pet pack 开箱可用，用户目录里的同名素材仍能覆盖。
+  // extraAnimDir 必须先过 resolveAsset：petId 是解码后的 URL 段，Windows 上 %5C
   // 解出的反斜杠不会被 split('/') 切开，直接 join 会让 `..\..\x` 逃出用户根读盘。
-  const extraAnimDir = resolveAsset(petConfigDir, petId + '-animation');
+  const userAnimDir = resolveAsset(petConfigDir, petId + '-animation');
+  const packedPetDir = join(PACKAGE_ROOT, 'assets', 'pet');
+  const packedAnimDir = resolveAsset(packedPetDir, petId + '-animation');
+
+  /** 该宠物可用的专属素材目录，用户层在前；都没有则 undefined（走主素材链）。 */
+  const extraDirs = [userAnimDir, packedAnimDir].filter(
+    (d): d is string => d !== undefined && existsSync(d),
+  );
 
   /** 按扩展名查同名素材（专属目录优先；否则用户根 → 包内根） */
   const findAnim = (e: string): string | undefined => {
     const name = fileName.replace(/\.(webm|mov)$/i, '') + e;
-    return extraAnimDir !== undefined && existsSync(extraAnimDir)
-      ? resolveExisting(extraAnimDir, name)
-      : (resolveExisting(userRootFor(e), name) ?? resolveExisting(assetRootFor(e), name));
+    if (extraDirs.length > 0) {
+      for (const dir of extraDirs) {
+        const hit = resolveExisting(dir, name);
+        if (hit !== undefined) return hit;
+      }
+      return undefined;
+    }
+    return resolveExisting(userRootFor(e), name) ?? resolveExisting(assetRootFor(e), name);
   };
 
   let file = findAnim(ext);

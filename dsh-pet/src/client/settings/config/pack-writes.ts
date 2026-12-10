@@ -15,7 +15,11 @@ export interface PackWrite {
   readonly pets: readonly Pet[];
 }
 
-/** 提交形状的指纹：只含会被宿主持久化的字段，位置逐子字段取。 */
+/** 提交形状的指纹：只含会被宿主持久化的字段，位置逐子字段取。
+ *
+ *  ⚠ 这里漏一个字段，改它就等于「没改」——`diffPackWrites` 会认为该层无变化、
+ *  不生成写回计划，用户点保存看起来成功了，实际一个字节都没写。
+ *  `feetY` / `feetOffset` 就踩过这个坑（脚底微调怎么改都不生效）。 */
 function fingerprint(pet: Pet): string {
   return JSON.stringify([
     pet.id,
@@ -31,6 +35,9 @@ function fingerprint(pet: Pet): string {
     pet.position.marginX,
     pet.position.marginY,
     pet.whisperPrompt ?? '',
+    // 脚底对齐：两者都参与持久化，漏任何一个都会让对应的调节静默失效。
+    pet.feetY ?? '',
+    pet.feetOffset ?? '',
   ]);
 }
 

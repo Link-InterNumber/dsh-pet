@@ -115,6 +115,11 @@ Object.assign(PetSprite.prototype, {
     // （宿主侧过期是懒判的，不会推「锁没了」）。
     this.frozen = false;
     this.lockTimer = null;
+    // 工作期漫游节拍：工作状态动画是 loop=true 的无限循环，永不触发 ended，
+    // 随机链的走位（只在播完时掷骰）因此完全停摆，宠物被钉在原地。
+    // 这个定时器在工作状态非终态时每 12~20 秒补一次 tryMove。
+    this.workWalkTimer = null;
+    this.workWalkDead = false;
     // 睡觉：sleeping = 此刻处于睡觉态（含「起来」那段过渡），sleepSet = 宿主挑定的三段名，
     // sleepPhase = 当前段（start / loop / end）。阶段由 handleEnded 推进——视频播完只有渲染端知道。
     this.sleeping = false;
@@ -284,12 +289,59 @@ Object.assign(PetSprite.prototype, {
     }
 
     this.subscribeCollision();
+
+    // 工作期漫游节拍：工作状态动画是无限循环，ended 不触发，随机链的走位就永远轮不到。
+    // 这条节拍在工作状态非终态时定时补一次 tryMove（详见 startWorkWalkCadence）。
+    this.startWorkWalkCadence();
   },
 
   /**
    * 宠物间碰撞（跨窗 broker）：订阅其它宠物状态广播 + 「被撞」事件 → onDeskHit。
    * 退订由窗口销毁自然回收（webContents 销毁后 ipc 事件不再派发），无需显式取消。
    */
+  /**
+   * 启动工作期漫游节拍（幂等）。
+   *
+   * 背景：工作状态动画是 `switchTo(name, false)`（loop=true）的无限循环，`ended` 永不触发；
+   * 而随机链的走位只在 `ended` 里掷骰。于是 DSH 一有任务，宠物就彻底不动了。
+   * 这里补一条独立节拍，条件满足时发起一次走位（走位自己会切移动动画，
+   * 播完 event-done 再把工作状态动画接回来）。
+   */
+  startWorkWalkCadence() {
+    if (this.workWalkTimer !== null || this.workWalkDead) return;
+    const tick = () => {
+      if (this.workWalkDead) return;
+      const state = this.workState;
+      const terminal = state === 'success' || state === 'error';
+      const eligible =
+        Boolean(state) && !terminal && !this.frozen && !this.sleeping &&
+        !(this.dragState && this.dragState.active) && !this.chatOpen &&
+        this.moveRef === null && this.pendingMove === null && this.throwRef === null;
+      if (eligible) {
+        try {
+          // 走位成功会切移动动画；失败（落点越界）就等下一拍。
+          this.tryMove();
+        } catch (e) {
+          console.error('[dsh-pet] 工作期走位失败:', e && e.message ? e.message : e);
+        }
+      }
+      // 每拍重抽间隔，避免像节拍器。
+      this.workWalkTimer = window.setTimeout(tick, 12000 + Math.random() * 8000);
+    };
+    // 首拍略早一点，让用户不必等太久就能看到位移。
+    this.workWalkTimer = window.setTimeout(tick, 6000 + Math.random() * 5000);
+  },
+
+  /** 停掉工作期漫游节拍（卸载/重建时调用）。 */
+  stopWorkWalkCadence() {
+    this.workWalkDead = true;
+    if (this.workWalkTimer !== null) {
+      window.clearTimeout(this.workWalkTimer);
+      this.workWalkTimer = null;
+    }
+  },
+
+  /** 订阅其它宠物的飞行状态与撞击广播（碰撞判定用）。 */
   subscribeCollision() {
     this.others = {}; // petId -> {x,y,vx,vy,size,bottomPad}（其它宠物的最新状态，来自主进程广播）
     this.throwState = null; // 飞行中的实时状态（被撞查询 / 其它窗碰撞检测时上报用）

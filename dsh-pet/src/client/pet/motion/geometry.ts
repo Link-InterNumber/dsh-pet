@@ -5,7 +5,7 @@
  * 换算本身不夹取；越界摆放的可见下限由 {@link clampReachableBox} 在提交位置时保证。
  * @module dsh-pet/src/client/pet/motion/geometry
  */
-import { CANVAS_H, FEET_Y, HIT_BOX, MIN_REACHABLE_PX } from '../../../shared/constants.ts';
+import { CANVAS_H, DEFAULT_ASPECT, DEFAULT_FEET_Y, HIT_BOX, MIN_REACHABLE_PX } from '../../../shared/constants.ts';
 import { bodyPixelBox } from '../../../shared/physics.ts';
 import type { CSSProperties } from 'react';
 
@@ -48,14 +48,28 @@ export interface PetMetrics {
 /**
  * 按宠物宽度算出盒子度量。
  *
+ * 高度按素材宽高比由宽度推出：主宠物 16:9，pet pack 可声明 1:1（如白龙娘 720×720）。
+ * 脚垫按**该套素材自己的脚底线**换算——不同素材在画布上的留白不一样，
+ * 用全局 FEET_Y 会让脚底偏下的陷进地面、偏上的悬空，多只并排时对不齐。
+ * 脚垫变了视频下移量就变，所以脚底线一定要跟着素材走。
+ *
  * @param size - 宠物宽度 px。
+ * @param aspect - 素材宽/高比，缺省 16:9。
+ * @param feetY - 素材里角色脚底的画布 y（0..CANVAS_H），缺省全局 {@link DEFAULT_FEET_Y}。
  * @returns 四个派生量，随宽度线性缩放。
  */
-export function derivePetMetrics(size: number): PetMetrics {
+export function derivePetMetrics(
+  size: number,
+  aspect: number = DEFAULT_ASPECT,
+  feetY: number = DEFAULT_FEET_Y,
+  feetOffset: number = 0,
+): PetMetrics {
   return {
     halfW: size / 2,
-    halfH: (size * 9) / 16 / 2,
-    bottomPad: (size * (9 / 16) * (CANVAS_H - FEET_Y)) / CANVAS_H,
+    halfH: (size / aspect) / 2,
+    // feetOffset 是叠加在脚垫上的像素微调：负数上移（bottomPad 变小）、正数下移。
+    // 它在最后加，所以不受 size/aspect 影响，用户看到多少就是挪多少。
+    bottomPad: (size / aspect) * ((CANVAS_H - feetY) / CANVAS_H) + feetOffset,
     sideAllow: (HIT_BOX.x0 / 640) * size,
   };
 }
@@ -97,7 +111,7 @@ export function boxToRatio(box: BoxPoint, viewport: Viewport, half: HalfSize): C
 export function clampReachableBox(
   box: BoxPoint,
   viewport: Viewport,
-  body: { size: number; bottomPad: number },
+  body: { size: number; bottomPad: number; aspect?: number },
 ): BoxPoint {
   // 命中区相对盒原点的偏移直接问 bodyPixelBox：本文件不重复 HIT_BOX 的比例换算。
   const inset = bodyPixelBox({ x: 0, y: 0, size: body.size, bottomPad: body.bottomPad });
@@ -105,7 +119,7 @@ export function clampReachableBox(
   const maxX = viewport.width - inset.left - MIN_REACHABLE_PX;
   const minY = MIN_REACHABLE_PX - inset.bottom;
   const maxY = viewport.height - inset.top - MIN_REACHABLE_PX;
-  const height = (body.size * 9) / 16;
+  const height = body.size / (body.aspect ?? DEFAULT_ASPECT);
   return {
     x: clampAxis(box.x, minX, maxX, (viewport.width - body.size) / 2),
     y: clampAxis(box.y, minY, maxY, (viewport.height - height) / 2),

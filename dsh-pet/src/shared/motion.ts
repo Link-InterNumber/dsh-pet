@@ -72,8 +72,21 @@ export const anchorPixel = (o: {
   H: number;
   /** 可选：角落所属的工作区矩形（与调用方同坐标系）；缺省用 {0,0,W,H} */
   area?: Rect;
+  /**
+   * 可选：本体（视频盒）高度。缺省按 16:9 由 `size` 推出，与历史行为一致。
+   *
+   * 桌面端必须传真实值：pet pack 可能是 1:1（白龙娘 720×720），
+   * 按 9/16 算出来的高度偏小，`pos.y` 因此偏低上百像素，
+   * 结果窗口超出工作区、被 `fitWindowInArea` 钳回来——而钳制的偏移量会**把
+   * bottomPad 的变化整个吸收掉**，导致 `feetY` / `feetOffset` 怎么调都没有位移。
+   *
+   * 注意这里要的是**视频盒**高度（`size / aspect`），**不含** bottomPad：
+   * 脚垫是「视频在盒内下移多少」，由 bottomPad 自己表达；
+   * 若把它也算进来，脚底位置就会与 bottomPad 无关，等于又把微调吃掉一次。
+   */
+  bodyHeight?: number;
 }): { x: number; y: number } => {
-  const height = (o.size * 9) / 16;
+  const height = o.bodyHeight ?? (o.size * 9) / 16;
   const a = o.area ?? { x: 0, y: 0, width: o.W, height: o.H };
   const left = a.x + o.marginX;
   const top = a.y + o.marginY;

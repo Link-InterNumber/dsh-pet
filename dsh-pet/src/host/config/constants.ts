@@ -88,6 +88,14 @@ export interface ConfigPaths {
   userFile: string;
   /** 旧路径 ~/.dsh/dsh-pet/main-config.json：读取回落 + 启动时迁移（见 migrateUserConfig） */
   legacyUserFile?: string;
-  /** ~/.dsh/dsh-pet/pet（文件宠物目录） */
+  /** ~/.dsh/dsh-pet/pet（用户文件宠物目录，优先） */
   petDir: string;
+  /**
+   * 包内 assets/pet（随插件分发的文件宠物目录，回退层）。
+   *
+   * 为什么要它：pet pack 原本只能放用户目录，仓库 clone 下来跑不出这些宠物，
+   * 换机器/清 $DSH_HOME 就丢。这里让插件自带一份素材，运行时按「用户目录 → 包内」查找，
+   * 于是仓库即事实来源，同时用户仍可在 ~/.dsh 下覆盖或新增。
+   */
+  packedPetDir?: string;
 }

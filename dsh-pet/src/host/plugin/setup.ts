@@ -169,6 +169,9 @@ export function createHostSetup(ctx: HostSetupContext): HostSetup {
     userFile: userConfigPath,
     legacyUserFile: legacyUserConfigPath,
     petDir: petConfigDir,
+    // 随包分发的 pet pack（仓库 assets/pet/）：用户目录里没有同前缀时回退到它，
+    // 这样仓库自带的白龙娘开箱可用，用户仍可在 ~/.dsh/dsh-pet/pet/ 覆盖。
+    packedPetDir: join(PACKAGE_ROOT, 'assets', 'pet'),
   };
 
   // 老用户一次性迁移：main-config.json → main-config.jsonc（重命名，内容一字不动；

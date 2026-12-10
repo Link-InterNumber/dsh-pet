@@ -12,6 +12,7 @@ import { resolveFontPx } from '../../../shared/fonts.ts';
 import { resolvePetSizePx } from '../../../shared/pet-size.ts';
 import { makeBalanceBubble, makeEnvBubble, makeWhisperBubble } from '../../bubble.ts';
 import { makeTodoBubble } from '../../todo-bubble.ts';
+import { aspectOf, feetOffsetOf, feetYOf } from '../../../shared/constants.ts';
 import { petBridge } from '../../settings.ts';
 import { playClickSound } from '../click-sound.ts';
 import { createMenuActions, type MenuActions } from '../menu-actions.ts';
@@ -104,7 +105,12 @@ export function createCardRuntime(rt: PetRuntime) {
     const reportPlayback = makePlaybackReporter({ petId: cfg.id });
 
     // 尺寸与派生几何；度量系数在 motion/geometry.ts，这里只解构使用。
-    const { halfW, halfH, bottomPad, sideAllow } = derivePetMetrics(size);
+    // 宽高比来自配置：pet pack 可声明 1:1（白龙娘），主宠物缺省 16:9。
+    // 脚底线同理来自配置：各套素材的画布留白不同，用全局 330 会让脚底对不齐。
+    const aspect = aspectOf(cfg.aspect);
+    const feetY = feetYOf(cfg.feetY);
+    const feetOffset = feetOffsetOf(cfg.feetOffset);
+    const { halfW, halfH, bottomPad, sideAllow } = derivePetMetrics(size, aspect, feetY, feetOffset);
     // 字号按本宠物尺寸算好注入 root，气泡与悬浮提示读它。
     const fontPx = resolveFontPx(cfg.font, size);
     const petAnims = cfg.animations;
@@ -156,7 +162,7 @@ export function createCardRuntime(rt: PetRuntime) {
       card,
       cfgRef,
       live: liveRef,
-      metrics: { bottomPad, halfH, halfW, sideAllow, size },
+      metrics: { bottomPad, halfH, halfW, sideAllow, size, aspect },
       moves: petAnims.moves,
       petId: cfg.id,
       root: () => rootRef.current,
@@ -282,6 +288,40 @@ export function createCardRuntime(rt: PetRuntime) {
       if (sleep) flow.applySleep(sleep);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- 只按叶子变化次数触发，sleep 是当拍快照
     }, [sleepTick]);
+
+    // 工作状态下的周期性走位。
+    // 随机链的走位只在动画播完时掷骰（pickNext），而工作状态动画是 once=false 的无限循环，
+    // 播完不触发 pickNext —— 结果就是「DSH 一有任务，宠物就钉在原地不动」。
+    // 这里补一条独立节拍：工作中每隔十几秒试一次走位，成功就播一段移动动画，
+    // 播完由 applyEndedCue 的 event-done 分支恢复工作状态动画，两者不打架。
+    useEffect(() => {
+      let alive = true;
+      let handle = 0;
+      const tick = (): void => {
+        if (!alive) return;
+        const ws = workStatusRef.current;
+        // 只在非终态的工作状态里补走位：空闲时随机链本来就会走，睡觉/冻结时一律不动。
+        const eligible =
+          ws && ws.state && ws.state !== 'success' && ws.state !== 'error' &&
+          !hub.ownAnim.isFrozen() &&
+          !(liveRef.current.flow?.sleeping() ?? false) &&
+          !drag.isActive();
+        if (eligible) {
+          // 正在移动或飞行中就不重复发起；tryWalk 自身也会判占用。
+          const r = motion.walk.tryMove();
+          // 走位已经切好动画，播完 event-done 会把工作状态动画接回来。
+          if (typeof r === 'string') bubbles.hideWork();
+        }
+        // 每拍重新抽间隔，避免固定节拍像节拍器。
+        handle = window.setTimeout(tick, 12_000 + Math.random() * 8_000);
+      };
+      handle = window.setTimeout(tick, 8_000 + Math.random() * 6_000);
+      return () => {
+        alive = false;
+        window.clearTimeout(handle);
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- 节拍常驻，内部全读 ref
+    }, []);
 
     const stageStyle = petStageStyle(bottomPad);
     const rootStyle = petRootStyle(

@@ -9,6 +9,7 @@ import type { ChangeEvent } from 'react';
 import type { Corner, Pet, PetDisplay } from '../../shared/types.ts';
 import { PET_DISPLAYS } from '../../shared/config.ts';
 import { SIZE_PERCENT_DEFAULT, SIZE_PERCENT_MIN } from '../../shared/pet-size.ts';
+import { FEET_OFFSET_MAX, FEET_OFFSET_MIN } from '../../shared/constants.ts';
 import type { SettingsRuntime } from './runtime.ts';
 import { INPUT_CLASS, makeUiKit, numberInputProps } from './ui.ts';
 import { makeSelect } from './panel/select.ts';
@@ -110,6 +111,15 @@ export function makePetIdentityFields(rt: SettingsRuntime) {
   const percentInput = (value: number, disabled: boolean, setter: (v: number) => void) =>
     h('input', numberInputProps(value, setter, { min: String(SIZE_PERCENT_MIN), step: '1', disabled }));
 
+  /** 脚底垂直微调输入：像素，负数上移。步长 5，便于快速调几十像素。 */
+  const feetOffsetInput = (value: number, disabled: boolean, setter: (v: number) => void) =>
+    h('input', numberInputProps(value, setter, {
+      min: String(FEET_OFFSET_MIN),
+      max: String(FEET_OFFSET_MAX),
+      step: '5',
+      disabled,
+    }));
+
   /** 四格各自成函数：都只读 props，拼在一起才是组件。 */
   const cells = (props: PetFieldsProps) => {
     const { pet, busy, onChange } = props;
@@ -146,6 +156,13 @@ export function makePetIdentityFields(rt: SettingsRuntime) {
           onChange: (id: string) => onChange({ display: id as PetDisplay }),
         }),
         t('displayHint'),
+      ),
+      // 脚底微调：最常需要动的项——多只并排对不齐时调这个。
+      // 语义是纯像素量（负数上移），比 feetY 的画布坐标直观得多，所以面板上只暴露这个。
+      field(
+        t('feetOffsetLabel'),
+        feetOffsetInput(pet.feetOffset ?? 0, busy, (v) => onChange({ feetOffset: v })),
+        t('feetOffsetHint'),
       ),
     ];
   };
